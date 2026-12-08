@@ -2,6 +2,7 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import * as lamphandover from '@/domain/lamphandover'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -48,8 +49,35 @@ export function createEntry(key: string, values: Record<string, string>): Action
   return { ok: true, message: `${meta.entity}已登记` }
 }
 
-export function runAction(key: string, id: number, action: string): ActionResult {
+export function runAction(
+  key: string,
+  id: number,
+  action: string,
+  context: Record<string, string> = {},
+): ActionResult {
   const meta = moduleMeta(key)
+
+  // 换灯交接：动作规则与跨模块联动（旧灯维修交接、巡检缺项闭环）集中在领域层。
+  if (key === lamphandover.MODULE) {
+    const result = lamphandover.transitionHandover(
+      listRows(lamphandover.MODULE),
+      listRows('light'),
+      listRows('patrol'),
+      id,
+      action,
+      context,
+    )
+    if (!result.ok) return { ok: false, message: result.message }
+    saveRows(lamphandover.MODULE, result.vouchers)
+    if (result.lights.length) saveRows('light', result.lights)
+    if (result.patrols.length) saveRows('patrol', result.patrols)
+    const notes: string[] = []
+    if (result.lights.length && action === '接领出库') notes.push('原灯已进维修交接')
+    if (result.gapClosed) notes.push('同点位巡检缺项已闭环')
+    if (action === '收回备件') notes.push('替件已回库，可再发给下个暗点')
+    return { ok: true, message: [result.message, ...notes].join('；') }
+  }
+
   const target = domainFor(key).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
@@ -66,11 +94,11 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
-  const lastStatus = meta.statuses[meta.statuses.length - 1]
+  const terminalStatus = meta.doneStatus ?? '已确认'
   const updated: EntryRow = {
     ...rows[index],
     status: target,
-    pending: target !== lastStatus && target !== '已确认',
+    pending: target !== terminalStatus,
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
   }
   const next = [...rows]

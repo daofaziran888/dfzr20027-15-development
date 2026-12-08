@@ -4,6 +4,7 @@ import * as pump from './pump'
 import * as lifejacket from './lifejacket'
 import * as generator from './generator'
 import * as light from './light'
+import * as lamphandover from './lamphandover'
 import * as tent from './tent'
 import * as point from './point'
 import * as patrol from './patrol'
@@ -26,6 +27,7 @@ const DOMAINS = {
   lifejacket,
   generator,
   light,
+  lamphandover,
   tent,
   point,
   patrol,

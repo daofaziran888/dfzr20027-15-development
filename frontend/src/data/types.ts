@@ -18,6 +18,8 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
+  /** 工作台统计卡片使用的终态；不填则默认取「已确认」或状态表最后一项。 */
+  doneStatus?: string
   metrics: string[]
 }
 
